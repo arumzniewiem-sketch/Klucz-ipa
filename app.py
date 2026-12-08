@@ -29,7 +29,7 @@ HTML_PAGE = """
 <body>
   <h2>Wpisz jednorazowy klucz</h2>
   <form method="POST" action="/download">
-    <input type="text" name="key" placeholder="np. KLUCZ-001" required autocomplete="off">
+    <input type="text" name="key" placeholder="" required autocomplete="off">
     <button type="submit">Pobierz plik</button>
   </form>
   {% if error %}
