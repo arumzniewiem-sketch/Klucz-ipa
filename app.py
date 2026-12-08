@@ -86,7 +86,6 @@ HTML_TEMPLATE = """
       --green-glow: rgba(30, 215, 96, 0.38);
       --text: #f2fbf5;
       --muted: #8ca896;
-      --error: #ff5558;
     }
 
     * {
@@ -108,7 +107,6 @@ HTML_TEMPLATE = """
       overflow-x: hidden;
     }
 
-    /* Animowana siatka + poświaty w tle */
     .bg-grid {
       position: fixed;
       inset: 0;
@@ -184,7 +182,6 @@ HTML_TEMPLATE = """
       overflow: hidden;
     }
 
-    /* Subtelny skanujący pasek światła na górze karty */
     .card::before {
       content: "";
       position: absolute;
@@ -316,7 +313,6 @@ HTML_TEMPLATE = """
       color: var(--muted);
     }
 
-    /* Animowany equalizer reagujący na wpisywanie */
     .wave-box {
       display: flex;
       align-items: center;
@@ -701,10 +697,10 @@ def verify_key():
         return redirect(url_for("index"))
 
     try:
-        # 1. Pobierz rekord z kolumny "code" wraz ze stanem "used" i "status_label"
+        # 1. Szukamy po kolumnie "code"
         res = (
             supabase.table("keys")
-            .select("id, code, used, status_label")
+            .select("code, used, status_label")
             .eq("code", raw_key)
             .limit(1)
             .execute()
@@ -715,14 +711,14 @@ def verify_key():
             return redirect(url_for("index"))
 
         row = res.data[0]
+        code_val = (row.get("code") or raw_key).strip()
         status_val = (row.get("status_label") or "").strip().upper()
 
-        # Blokada, jeśli kolumna used jest prawdziwa lub status_label wskazuje na wykorzystanie
         if _is_truthy(row.get("used")) or status_val.startswith("USED"):
             flash("Ten klucz został już wykorzystany.", "error")
             return redirect(url_for("index"))
 
-        # 2. Atomowe oznaczenie klucza jako zużyty (tylko gdy nadal used == False)
+        # 2. Atomowy update po kolumnie "code" (tylko gdy nadal used == False)
         now_dt = datetime.now(timezone.utc)
         now_iso = now_dt.isoformat()
         update_res = (
@@ -732,7 +728,7 @@ def verify_key():
                 "used_at": now_iso,
                 "status_label": f"USED · {now_dt.strftime('%Y-%m-%d %H:%M UTC')}",
             })
-            .eq("id", row["id"])
+            .eq("code", code_val)
             .eq("used", False)
             .execute()
         )
