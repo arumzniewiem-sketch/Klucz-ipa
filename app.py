@@ -17,19 +17,19 @@ from supabase import create_client, Client
 app = Flask(__name__)
 
 # Klucz sesji wymagany do flash() i wzorca PRG (ustaw SECRET_KEY w zmiennych na Renderze)
-app.secret_key = (os.environ.get("SECRET_KEY") or "").strip() or os.urandom(32)
+app.secret_key = os.environ.get("SECRET_KEY", os.urandom(32))
 
 # Kluczowe na Renderze: odczytuje prawdziwe IP klienta z nagłówka X-Forwarded-For
 app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 # Konfiguracja Supabase i linku do pliku IPA
-SUPABASE_URL = (os.environ.get("SUPABASE_URL") or "").strip()
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "")
 SUPABASE_KEY = (
-    os.environ.get("SUPABASE_SECRET_KEY")
-    or os.environ.get("SUPABASE_KEY")
+    os.environ.get("SUPABASE_KEY")
+    or os.environ.get("SUPABASE_SECRET_KEY")
     or ""
-).strip()
-IPA_DOWNLOAD_URL = (os.environ.get("IPA_DOWNLOAD_URL") or "").strip()
+)
+IPA_DOWNLOAD_URL = os.environ.get("IPA_DOWNLOAD_URL", "")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -277,7 +277,7 @@ HTML_TEMPLATE = """
 @app.route("/", methods=["GET"])
 @limiter.limit("20 per minute")
 def index():
-    download_url = (request.args.get("dl") or "").strip()
+    download_url = request.args.get("dl")
     # Zabezpieczenie przed wstrzyknięciem obcego linku w parametrze ?dl=
     if download_url and download_url != IPA_DOWNLOAD_URL:
         download_url = None
