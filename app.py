@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timezone
 import requests
 from flask import Flask, request, render_template_string, Response
 
@@ -69,7 +70,10 @@ def mark_key_used(code: str) -> bool:
             f"{SUPABASE_URL}/rest/v1/keys",
             params={"code": f"eq.{code}", "used": "eq.false"},
             headers={**sb_headers(), "Prefer": "return=representation"},
-            json={"used": True},
+            json={
+                "used": True,
+                "used_at": datetime.now(timezone.utc).isoformat(),
+            },
             timeout=10,
         )
         if r.status_code not in (200, 204):
