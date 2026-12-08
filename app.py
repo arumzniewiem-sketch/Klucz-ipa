@@ -65,6 +65,7 @@ def get_key_row(code: str):
         return f"CONN_ERROR: {e}"
 
 def mark_key_used(code: str) -> bool:
+    now = datetime.now(timezone.utc)
     try:
         r = requests.patch(
             f"{SUPABASE_URL}/rest/v1/keys",
@@ -72,7 +73,8 @@ def mark_key_used(code: str) -> bool:
             headers={**sb_headers(), "Prefer": "return=representation"},
             json={
                 "used": True,
-                "used_at": datetime.now(timezone.utc).isoformat(),
+                "used_at": now.isoformat(),
+                "status_label": now.strftime("USED · %Y-%m-%d %H:%M UTC"),
             },
             timeout=10,
         )
