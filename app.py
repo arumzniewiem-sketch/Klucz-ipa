@@ -4,13 +4,13 @@ from flask import Flask, request, render_template_string, Response
 
 app = Flask(__name__)
 
-SUPABASE_URL = os.environ.get("SUPABASE_URL", "").rstrip("/")
-SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "")
-GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "")
-GITHUB_REPO = os.environ.get("GITHUB_REPO", "Rexotz123/Klucz-ipa")
-GITHUB_RELEASE_TAG = os.environ.get("GITHUB_RELEASE_TAG", "V1.0")
-IPA_FILENAME = os.environ.get("IPA_FILENAME", "EeveeSpotify-9.2.2-ESR-7.5.1-patched.ipa")
-IPA_DOWNLOAD_NAME = os.environ.get("IPA_DOWNLOAD_NAME", IPA_FILENAME)
+SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+SUPABASE_SERVICE_KEY = os.environ.get("SUPABASE_SERVICE_KEY", "").strip()
+GITHUB_TOKEN = os.environ.get("GITHUB_TOKEN", "").strip()
+GITHUB_REPO = os.environ.get("GITHUB_REPO", "arumzniewiem-sketch/Klucz-ipa").strip()
+GITHUB_RELEASE_TAG = os.environ.get("GITHUB_RELEASE_TAG", "V1.0").strip()
+IPA_FILENAME = os.environ.get("IPA_FILENAME", "EeveeSpotify-9.2.2-ESR-7.5.1-patched.ipa").strip()
+IPA_DOWNLOAD_NAME = os.environ.get("IPA_DOWNLOAD_NAME", IPA_FILENAME).strip()
 
 HTML_PAGE = """
 <!doctype html>
@@ -47,44 +47,53 @@ def sb_headers():
     }
 
 def get_key_row(code: str):
-    r = requests.get(
-        f"{SUPABASE_URL}/rest/v1/keys",
-        params={"code": f"eq.{code}", "select": "code,used"},
-        headers=sb_headers(),
-        timeout=10,
-    )
-    if r.status_code != 200:
-        return None
-    rows = r.json()
-    return rows[0] if rows else None
+    if not SUPABASE_URL.startswith("https://") or not SUPABASE_SERVICE_KEY:
+        return "CONFIG_ERROR"
+    try:
+        r = requests.get(
+            f"{SUPABASE_URL}/rest/v1/keys",
+            params={"code": f"eq.{code}", "select": "code,used"},
+            headers=sb_headers(),
+            timeout=10,
+        )
+        if r.status_code != 200:
+            return f"SB_{r.status_code}: {r.text}"
+        rows = r.json()
+        return rows[0] if rows else None
+    except requests.RequestException as e:
+        return f"CONN_ERROR: {e}"
 
 def mark_key_used(code: str) -> bool:
-    r = requests.patch(
-        f"{SUPABASE_URL}/rest/v1/keys",
-        params={"code": f"eq.{code}", "used": "eq.false"},
-        headers={**sb_headers(), "Prefer": "return=representation"},
-        json={"used": True},
-        timeout=10,
-    )
-    if r.status_code not in (200, 204):
+    try:
+        r = requests.patch(
+            f"{SUPABASE_URL}/rest/v1/keys",
+            params={"code": f"eq.{code}", "used": "eq.false"},
+            headers={**sb_headers(), "Prefer": "return=representation"},
+            json={"used": True},
+            timeout=10,
+        )
+        if r.status_code not in (200, 204):
+            return False
+        return bool(r.json())
+    except requests.RequestException:
         return False
-    return bool(r.json())
 
 def get_release_asset_api_url():
     api_url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/tags/{GITHUB_RELEASE_TAG}"
-    headers = {
-        "Accept": "application/vnd.github+json",
-    }
+    headers = {"Accept": "application/vnd.github+json"}
     if GITHUB_TOKEN:
         headers["Authorization"] = f"Bearer {GITHUB_TOKEN}"
-    r = requests.get(api_url, headers=headers, timeout=15)
-    if r.status_code != 200:
+    try:
+        r = requests.get(api_url, headers=headers, timeout=15)
+        if r.status_code != 200:
+            return None
+        assets = r.json().get("assets", [])
+        for asset in assets:
+            if asset.get("name") == IPA_FILENAME:
+                return asset.get("url")
         return None
-    assets = r.json().get("assets", [])
-    for asset in assets:
-        if asset.get("name") == IPA_FILENAME:
-            return asset.get("url")
-    return None
+    except requests.RequestException:
+        return None
 
 @app.route("/", methods=["GET"])
 def index():
@@ -97,6 +106,8 @@ def download():
         return render_template_string(HTML_PAGE, error="Podaj klucz."), 400
 
     row = get_key_row(key)
+    if isinstance(row, str):
+        return render_template_string(HTML_PAGE, error=f"Błąd Supabase ({row})"), 400
     if row is None:
         return render_template_string(HTML_PAGE, error="Nieprawidłowy klucz."), 400
 
@@ -104,18 +115,20 @@ def download():
         return render_template_string(HTML_PAGE, error="Ten klucz został już wykorzystany."), 403
 
     if not mark_key_used(key):
-        return render_template_string(HTML_PAGE, error="Ten klucz został właśnie wykorzystany."), 403
+        return render_template_string(HTML_PAGE, error="Nie udało się zaktualizować statusu klucza."), 403
 
     asset_url = get_release_asset_api_url()
     if not asset_url:
         return render_template_string(HTML_PAGE, error="Nie znaleziono pliku w release na GitHubie."), 502
 
-    gh_headers = {
-        "Accept": "application/octet-stream",
-    }
+    gh_headers = {"Accept": "application/octet-stream"}
     if GITHUB_TOKEN:
         gh_headers["Authorization"] = f"Bearer {GITHUB_TOKEN}"
-    gh_resp = requests.get(asset_url, headers=gh_headers, stream=True, timeout=60)
+    try:
+        gh_resp = requests.get(asset_url, headers=gh_headers, stream=True, timeout=60)
+    except requests.RequestException:
+        return render_template_string(HTML_PAGE, error="Błąd połączenia przy pobieraniu pliku z GitHuba."), 502
+
     if gh_resp.status_code != 200:
         return render_template_string(HTML_PAGE, error="Nie udało się pobrać pliku źródłowego."), 502
 
